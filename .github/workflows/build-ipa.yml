@@ -2,7 +2,7 @@ name: build-ipa
 on: [push, workflow_dispatch]
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Clone upstream
         run: git clone --depth 1 https://github.com/91vrvd/Coda.git src
@@ -45,7 +45,7 @@ jobs:
                           let t = Double(step) / Double(steps)
                           if wantsPlayback {
                               self.decks[incomingIndex].rate =
-                                  startRate + (1 - startRate) * Float(t)
+                                  Float(Double(startRate) + (1 - Double(startRate)) * t)
                           }
                           self.deckGains[incomingIndex] =
                               startGain + (1 - startGain) * t
