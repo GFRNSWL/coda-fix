@@ -45,7 +45,7 @@ jobs:
                           let t = Double(step) / Double(steps)
                           if wantsPlayback {
                               self.decks[incomingIndex].rate =
-                                  Float(Double(startRate) + (1 - Double(startRate)) * t)
+                                  Double(startRate) + (1 - Double(startRate)) * t
                           }
                           self.deckGains[incomingIndex] =
                               startGain + (1 - startGain) * t
