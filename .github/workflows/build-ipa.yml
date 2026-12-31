@@ -48,9 +48,9 @@ jobs:
                                   startRate + (1 - startRate) * Float(t)
                           }
                           self.deckGains[incomingIndex] =
-                              startGain + (1 - startGain) * t
+                              startGain + (1 - startGain) * Float(t)
                           self.deckGains[outgoingIndex] =
-                              max(0, self.deckGains[outgoingIndex] * (1 - t))
+                              max(0, self.deckGains[outgoingIndex] * Float(1 - t))
                           self.applyOutputVolumes()
                           try? await Task.sleep(for: .milliseconds(20))
                       }
