@@ -85,3 +85,66 @@ assert old in s, "pattern not found"
 assert s.count(old) == 1, "pattern not unique"
 p.write_text(s.replace(old, new))
 print("patched v2: outgoing clear deferred 3s")
+
+# --- v3: keep the AutoMix EQ node permanently attached ---
+# Root cause of the mid-transition stutter (~20-30% progress):
+# the bass swap starts at progress 0.24; when the outgoing EQ gain
+# crosses the 0.05 "active" threshold (~progress 0.26), setGains
+# reports a topology change and syncEffectGraph() rebuilds the
+# outgoing player's node graph. replaceEffectNodes() pauses the
+# engine, stops the output hardware, detaches/reattaches nodes and
+# resumes -- an audible restart of the still-dominant outgoing song.
+# The same restart hits the incoming deck at ~progress 0.74 when its
+# EQ disengages. Fix: attach the EQ node from load (flat = inaudible)
+# and never change topology afterwards; only band gains move.
+deck = pathlib.Path(
+    "Sources/Coda/Core/Player/Streaming/AudioPlaybackDeck.swift"
+)
+d = deck.read_text()
+
+old_load = """        autoMixEqualizer.resetGains()
+        let initialNodes = chain.streamingNodes(for: studioConfig)"""
+new_load = """        autoMixEqualizer.resetGains()
+        var initialNodes = chain.streamingNodes(for: studioConfig)
+        if let eqNode = autoMixEqualizer.activeNode {
+            initialNodes.append(eqNode)
+        }"""
+assert old_load in d, "load pattern not found"
+d = d.replace(old_load, new_load)
+
+old_active = """    var activeNode: AVAudioUnitEQ? {
+        let isActive = abs(gains.low) >= 0.05 || abs(gains.mid) >= 0.05 || abs(gains.high) >= 0.05
+        guard isActive else { return nil }
+        return ensureEqualizer()
+    }"""
+new_active = """    var activeNode: AVAudioUnitEQ? {
+        // Always attached (flat gains are inaudible) so engaging or
+        // disengaging the hand-over EQ never rebuilds the node graph
+        // mid-transition, which restarted the engine audibly.
+        ensureEqualizer()
+    }"""
+assert old_active in d, "activeNode pattern not found"
+d = d.replace(old_active, new_active)
+
+old_set = """    func setGains(low: Float, mid: Float, high: Float) -> Bool {
+        let wasActive = abs(gains.low) >= 0.05 || abs(gains.mid) >= 0.05 || abs(gains.high) >= 0.05
+        gains = (low, mid, high)
+        let isActive = abs(low) >= 0.05 || abs(mid) >= 0.05 || abs(high) >= 0.05
+        if isActive {
+            let eq = ensureEqualizer()
+            for (band, gain) in zip(eq.bands, [low, mid, high]) { band.gain = gain }
+        }
+        return wasActive != isActive
+    }"""
+new_set = """    func setGains(low: Float, mid: Float, high: Float) -> Bool {
+        gains = (low, mid, high)
+        let eq = ensureEqualizer()
+        for (band, gain) in zip(eq.bands, [low, mid, high]) { band.gain = gain }
+        // Topology never changes: the node is always attached.
+        return false
+    }"""
+assert old_set in d, "setGains pattern not found"
+d = d.replace(old_set, new_set)
+
+deck.write_text(d)
+print("patched v3: AutoMix EQ permanently attached")
