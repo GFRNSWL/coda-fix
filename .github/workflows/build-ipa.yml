@@ -4,66 +4,14 @@ jobs:
   build:
     runs-on: macos-26
     steps:
+      - uses: actions/checkout@v4
       - name: Clone upstream
         run: git clone --depth 1 https://github.com/91vrvd/Coda.git src
       - name: Apply automix stutter fix
         run: |
+          cp apply_patch.py src/
           cd src
-          python3 - <<'PY'
-          import pathlib
-          p = pathlib.Path("Sources/Coda/Core/Player/AutoMix/AutoMixDeckTransitionController.swift")
-          s = p.read_text()
-          old = """        envelopeTask?.cancel()
-                  envelopeTask = nil
-                  decks[
-                      transition.outgoingDeckIndex
-                  ].clear()
-                  activeDeckIndex =
-                      transition.incomingDeckIndex
-                  resetAutoMixEqualizers()
-                  activeDeck.rate =
-                      wantsPlayback ? 1 : 0
-                  deckGains = activeDeckIndex == 0
-                      ? [1, 0]
-                      : [0, 1]
-                  activeTransition = nil
-                  applyOutputVolumes()"""
-          new = """        envelopeTask?.cancel()
-                  envelopeTask = nil
-                  activeDeckIndex =
-                      transition.incomingDeckIndex
-                  let outgoingIndex = transition.outgoingDeckIndex
-                  let incomingIndex = transition.incomingDeckIndex
-                  let startRate = decks[incomingIndex].rate
-                  let startGain = deckGains[incomingIndex]
-                  activeTransition = nil
-                  envelopeTask = Task { @MainActor [weak self] in
-                      guard let self else { return }
-                      let steps = 15
-                      for step in 1...steps {
-                          if Task.isCancelled { return }
-                          let t = Double(step) / Double(steps)
-                          if wantsPlayback {
-                              self.decks[incomingIndex].rate =
-                                  startRate + (1 - startRate) * Float(t)
-                          }
-                          self.deckGains[incomingIndex] =
-                              startGain + (1 - startGain) * Float(t)
-                          self.deckGains[outgoingIndex] =
-                              max(0, self.deckGains[outgoingIndex] * Float(1 - t))
-                          self.applyOutputVolumes()
-                          try? await Task.sleep(for: .milliseconds(20))
-                      }
-                      self.decks[outgoingIndex].clear()
-                      self.resetAutoMixEqualizers()
-                      self.decks[incomingIndex].rate = wantsPlayback ? 1 : 0
-                      self.deckGains = incomingIndex == 0 ? [1, 0] : [0, 1]
-                      self.applyOutputVolumes()
-                  }"""
-          assert old in s, "pattern not found"
-          p.write_text(s.replace(old, new))
-          print("patched")
-          PY
+          python3 apply_patch.py
       - name: Build unsigned IPA
         run: |
           cd src
